@@ -1,0 +1,1955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>StudyPlanner FG</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Supabase -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* ── RESET & TOKENS ──────────────────────────────────── */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root {
+  --bg:      #07091a;
+  --s1:      #0d0f24;
+  --s2:      #12142e;
+  --s3:      #191c38;
+  --border:  #252848;
+  --acc:     #f5a623;
+  --acc-d:   #c4841a;
+  --teal:    #00c9a7;
+  --red:     #ff6b6b;
+  --yellow:  #ffd166;
+  --blue:    #6ea6ff;
+  --text:    #edf2ff;
+  --muted:   #7880a8;
+  --dim:     #353a60;
+  --r:       12px;
+  --r-sm:    7px;
+}
+html, body { min-height: 100vh; background: var(--bg); color: var(--text); font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; font-size: 15px; overflow-x: hidden; }
+body { padding-bottom: 76px; }
+img { display: block; }
+
+/* ── AUTH SCREEN ─────────────────────────────────────── */
+#authScreen {
+  position: fixed; inset: 0; z-index: 1000;
+  background: var(--bg);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+}
+#authScreen.hidden { display: none; }
+.auth-box {
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: 20px; padding: 32px 24px; width: 100%; max-width: 400px;
+  animation: slideUp 0.3s ease;
+}
+.auth-logo { font-size: 26px; font-weight: 800; text-align: center; margin-bottom: 6px; }
+.auth-logo .fg { color: var(--acc); }
+.auth-sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+.auth-tabs { display: flex; gap: 0; background: var(--s3); border-radius: 10px; padding: 4px; margin-bottom: 22px; }
+.auth-tab-btn {
+  flex: 1; padding: 8px; border: none; background: none; color: var(--muted);
+  border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+}
+.auth-tab-btn.active { background: var(--acc); color: #000; }
+.auth-err { background: rgba(255,107,107,0.15); border: 1px solid rgba(255,107,107,0.3); color: var(--red); border-radius: 8px; padding: 9px 12px; font-size: 12px; margin-bottom: 12px; display: none; }
+.auth-err.show { display: block; }
+.auth-msg { background: rgba(0,201,167,0.1); border: 1px solid rgba(0,201,167,0.3); color: var(--teal); border-radius: 8px; padding: 9px 12px; font-size: 12px; margin-bottom: 12px; display: none; }
+.auth-msg.show { display: block; }
+
+/* ── HEADER ────────────────────────────────────────── */
+.header {
+  position: sticky; top: 0; z-index: 100;
+  padding: 12px 18px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: var(--s1);
+  transition: background 1s;
+}
+.header.morning  { background: linear-gradient(135deg, #1a1200 0%, #0d0f24 60%); }
+.header.afternoon{ background: linear-gradient(135deg, #001a20 0%, #0d0f24 60%); }
+.header.evening  { background: linear-gradient(135deg, #130d24 0%, #0d0f24 60%); }
+.logo { font-size: 17px; font-weight: 800; letter-spacing: -0.5px; }
+.logo .fg { color: var(--acc); }
+.clock { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.user-badge {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--s3); border: 1px solid var(--border);
+  border-radius: 20px; padding: 4px 10px 4px 6px;
+  font-size: 12px; cursor: pointer;
+}
+.user-avatar {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--acc); color: #000;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800;
+}
+.header-right { display: flex; align-items: center; gap: 10px; }
+
+/* ── BOTTOM NAV ────────────────────────────────────── */
+.nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+  background: var(--s1); border-top: 1px solid var(--border);
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 4px; border: none; background: none; cursor: pointer;
+  color: var(--muted); font-size: 10px; transition: color 0.2s;
+}
+.nav-btn .ico { font-size: 20px; }
+.nav-btn.active { color: var(--acc); }
+
+/* ── TABS ───────────────────────────────────────────── */
+.tab { display: none; padding: 18px 16px; }
+.tab.on { display: block; animation: fadeUp 0.2s ease; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; } }
+
+/* ── TYPOGRAPHY ─────────────────────────────────────── */
+.page-title { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 3px; }
+.page-sub   { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+.section-label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px;
+  color: var(--muted); margin-bottom: 10px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+/* ── CARDS ───────────────────────────────────────────── */
+.card {
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 16px; margin-bottom: 14px;
+}
+.card-acc { border-left: 3px solid var(--acc); }
+.card-teal { border-left: 3px solid var(--teal); }
+.card-red  { border-left: 3px solid var(--red); }
+
+/* ── BUTTONS ─────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 10px 18px; border-radius: var(--r-sm); border: none;
+  font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.18s;
+  white-space: nowrap;
+}
+.btn-acc  { background: var(--acc); color: #000; }
+.btn-acc:hover { background: #ffb83d; }
+.btn-ghost { background: var(--s3); color: var(--text); border: 1px solid var(--border); }
+.btn-ghost:hover { border-color: var(--acc); }
+.btn-sm   { padding: 6px 11px; font-size: 12px; border-radius: 6px; }
+.btn-full { width: 100%; justify-content: center; margin-top: 4px; }
+.btn-hard   { background: rgba(255,107,107,0.15); color: var(--red);    border: 1px solid rgba(255,107,107,0.3); }
+.btn-medium { background: rgba(255,209,102,0.15); color: var(--yellow); border: 1px solid rgba(255,209,102,0.3); }
+.btn-easy   { background: rgba(0,201,167,0.15);   color: var(--teal);   border: 1px solid rgba(0,201,167,0.3); }
+.btn-hard:hover   { background: rgba(255,107,107,0.3); }
+.btn-medium:hover { background: rgba(255,209,102,0.3); }
+.btn-easy:hover   { background: rgba(0,201,167,0.3); }
+.btn-danger { background: rgba(255,107,107,0.15); color: var(--red); border: 1px solid rgba(255,107,107,0.3); }
+.btn-danger:hover { background: rgba(255,107,107,0.3); }
+
+/* ── INPUTS ─────────────────────────────────────────── */
+input, select, textarea {
+  background: var(--s3); border: 1px solid var(--border);
+  border-radius: var(--r-sm); color: var(--text);
+  padding: 10px 14px; font-size: 14px; width: 100%; outline: none;
+  transition: border-color 0.2s; font-family: inherit;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--acc); }
+select option { background: var(--s2); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-g { margin-bottom: 12px; }
+.form-g label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+@media(max-width: 360px) { .form-row { grid-template-columns: 1fr; } }
+
+/* ── BADGES ──────────────────────────────────────────── */
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 20px;
+  font-size: 10px; font-weight: 700;
+}
+.badge-acc    { background: rgba(245,166,35,0.18);  color: var(--acc); }
+.badge-teal   { background: rgba(0,201,167,0.18);   color: var(--teal); }
+.badge-red    { background: rgba(255,107,107,0.18); color: var(--red); }
+.badge-yellow { background: rgba(255,209,102,0.18); color: var(--yellow); }
+.badge-muted  { background: var(--s3); color: var(--muted); }
+.badge-blue   { background: rgba(110,166,255,0.18); color: var(--blue); }
+
+/* ── STATS GRID ─────────────────────────────────────── */
+.stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+.stat-card  { background: var(--s2); border: 1px solid var(--border); border-radius: var(--r); padding: 16px 14px; }
+.stat-num   { font-size: 30px; font-weight: 800; color: var(--acc); line-height: 1; }
+.stat-lbl   { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+/* ── TIMELINE ────────────────────────────────────────── */
+.timeline { position: relative; padding-left: 22px; }
+.timeline::before {
+  content: ''; position: absolute; left: 7px; top: 0; bottom: 0;
+  width: 2px; background: var(--border); border-radius: 2px;
+}
+.tl-item { position: relative; margin-bottom: 18px; }
+.tl-item::before {
+  content: ''; position: absolute; left: -19px; top: 5px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--dim); border: 2px solid var(--bg);
+}
+.tl-item.done::before   { background: var(--teal); }
+.tl-item.current::before { background: var(--acc); box-shadow: 0 0 0 4px rgba(245,166,35,0.2); }
+.tl-item.future::before  { background: var(--dim); }
+.tl-time  { font-size: 11px; color: var(--muted); margin-bottom: 1px; }
+.tl-label { font-size: 14px; font-weight: 600; }
+.tl-type  { font-size: 11px; color: var(--muted); }
+.tl-item.current .tl-label { color: var(--acc); }
+
+/* ── DUE ITEMS ───────────────────────────────────────── */
+.topic-row {
+  background: var(--s2); border: 1px solid var(--border);
+  border-left: 3px solid var(--dim);
+  border-radius: var(--r); padding: 12px 14px; margin-bottom: 10px;
+}
+.topic-row.overdue  { border-left-color: var(--red); }
+.topic-row.duetoday { border-left-color: var(--yellow); }
+.topic-row.upcoming { border-left-color: var(--teal); }
+.topic-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.topic-name { font-size: 14px; font-weight: 700; }
+.topic-meta { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+.topic-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+
+/* ── DROP ZONE ───────────────────────────────────────── */
+.dropzone {
+  border: 2px dashed var(--dim); border-radius: var(--r);
+  padding: 36px 20px; text-align: center; cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  background: var(--s1);
+}
+.dropzone:hover, .dropzone.drag { border-color: var(--acc); background: rgba(245,166,35,0.04); }
+.dropzone .dz-icon { font-size: 38px; margin-bottom: 10px; }
+.dropzone p { color: var(--muted); font-size: 13px; }
+.dropzone strong { color: var(--acc); }
+
+/* ── PROGRESS BAR ────────────────────────────────────── */
+.prog-wrap { height: 5px; background: var(--s3); border-radius: 3px; overflow: hidden; }
+.prog-fill { height: 100%; border-radius: 3px; background: var(--acc); transition: width 0.4s; }
+.prog-fill.teal { background: var(--teal); }
+
+/* ── PDF ITEM ────────────────────────────────────────── */
+.pdf-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 13px 14px; margin-bottom: 10px;
+}
+.pdf-icon { font-size: 26px; flex-shrink: 0; }
+.pdf-info { flex: 1; min-width: 0; }
+.pdf-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+.pdf-meta { font-size: 11px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; }
+.pdf-acts { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ── FILTER BAR ──────────────────────────────────────── */
+.filter-bar { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; }
+.filter-bar::-webkit-scrollbar { display: none; }
+.f-btn {
+  padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border);
+  background: var(--s2); color: var(--muted); font-size: 12px; cursor: pointer;
+  white-space: nowrap; transition: all 0.2s; font-family: inherit;
+}
+.f-btn.on { background: var(--acc); border-color: var(--acc); color: #000; font-weight: 700; }
+
+/* ── MODALS ──────────────────────────────────────────── */
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(4px); z-index: 200;
+  display: none; align-items: flex-end; justify-content: center; padding: 16px;
+}
+.overlay.open { display: flex; }
+.modal {
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: 18px; padding: 22px;
+  width: 100%; max-width: 580px; max-height: 88vh; overflow-y: auto;
+  animation: slideUp 0.25s ease;
+}
+@keyframes slideUp { from { opacity: 0; transform: translateY(80px); } to { opacity: 1; } }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.modal-title { font-size: 17px; font-weight: 800; }
+.modal-close {
+  background: var(--s3); border: none; color: var(--muted);
+  width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 16px;
+}
+
+/* ── PRACTICE CARD ───────────────────────────────────── */
+.q-card {
+  background: var(--s3); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 18px; margin-bottom: 14px;
+}
+.q-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--acc); margin-bottom: 8px; }
+.q-text  { font-size: 16px; line-height: 1.65; }
+.a-card  { background: rgba(0,201,167,0.06); border: 1px solid rgba(0,201,167,0.2); border-radius: var(--r); padding: 18px; margin-bottom: 14px; }
+.a-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--teal); margin-bottom: 8px; }
+.a-text  { font-size: 14px; line-height: 1.6; }
+.a-text.hidden { filter: blur(7px); cursor: pointer; user-select: none; }
+
+/* ── REVISION TABLE ──────────────────────────────────── */
+.rev-table-wrap { overflow-x: auto; }
+.rev-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rev-table th {
+  background: var(--s3); padding: 9px 12px; text-align: left;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.rev-table td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.04); white-space: nowrap; }
+.rev-table tr.past td   { color: var(--dim); }
+.rev-table tr.today td  { background: rgba(255,209,102,0.06); color: var(--yellow); font-weight: 700; }
+.rev-table tr.coming td { color: var(--text); }
+.rev-table tr.coming td:nth-child(2) { color: var(--teal); }
+
+/* ── SHEET ACCORDION ─────────────────────────────────── */
+.sheet-item { background: var(--s2); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 12px; overflow: hidden; }
+.sheet-head { padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; gap: 12px; }
+.sheet-head:hover { background: var(--s3); }
+.sheet-body { display: none; padding: 0 15px 15px; }
+.sheet-body.open { display: block; }
+.sheet-name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.sheet-info { font-size: 11px; color: var(--muted); }
+
+/* ── TOAST ───────────────────────────────────────────── */
+.toast {
+  position: fixed; bottom: 86px; left: 50%;
+  transform: translateX(-50%);
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 9px 18px; font-size: 13px;
+  z-index: 400; pointer-events: none; opacity: 0;
+  transition: opacity 0.25s; white-space: nowrap;
+}
+.toast.show { opacity: 1; }
+
+/* ── EMPTY ───────────────────────────────────────────── */
+.empty { text-align: center; padding: 36px 20px; color: var(--muted); }
+.empty .ei { font-size: 36px; margin-bottom: 10px; }
+.empty p { font-size: 13px; }
+
+/* ── LOADING ─────────────────────────────────────────── */
+.loading { display: flex; align-items: center; gap: 8px; padding: 18px; color: var(--muted); font-size: 13px; }
+.spin { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--acc); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── DIVIDER ─────────────────────────────────────────── */
+hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+
+/* ── SCHEDULE SLOT ───────────────────────────────────── */
+.slot-row { display: flex; align-items: center; gap: 10px; background: var(--s3); border-radius: 8px; padding: 10px 13px; margin-bottom: 8px; }
+.slot-time { font-size: 12px; color: var(--acc); font-weight: 700; min-width: 100px; }
+.slot-lbl  { flex: 1; font-size: 13px; }
+
+/* Upload progress bar block */
+#upload-block { background: var(--s3); border-radius: var(--r); padding: 14px; margin: 12px 0; display: none; }
+#upload-block.show { display: block; }
+#upload-msg { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+
+/* ── SCHEDULE EDITOR ─────────────────────────────────── */
+.week-editor { display: flex; flex-direction: column; gap: 12px; }
+.day-block { background: var(--s3); border-radius: var(--r); overflow: hidden; }
+.day-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.day-header:hover { background: var(--s2); }
+.day-name { font-size: 13px; font-weight: 700; }
+.day-slots { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.slot-edit-row {
+  display: grid; grid-template-columns: 90px 90px 1fr auto auto; gap: 7px; align-items: center;
+}
+@media(max-width:420px){ .slot-edit-row { grid-template-columns: 1fr 1fr; } }
+.slot-edit-row input, .slot-edit-row select { padding: 7px 10px; font-size: 12px; }
+.slot-del-btn { background: rgba(255,107,107,0.15); border: 1px solid rgba(255,107,107,0.3); color: var(--red); border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 13px; }
+.add-slot-btn { background: rgba(0,201,167,0.1); border: 1px dashed rgba(0,201,167,0.4); color: var(--teal); border-radius: 8px; padding: 8px; font-size: 12px; cursor: pointer; margin-top: 6px; width: 100%; text-align: center; }
+.add-slot-btn:hover { background: rgba(0,201,167,0.2); }
+
+/* ── QUIZ TAB ────────────────────────────────────────── */
+.quiz-select-row { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.quiz-option {
+  background: var(--s3); border: 2px solid var(--border);
+  border-radius: var(--r); padding: 13px 16px;
+  cursor: pointer; transition: all 0.2s;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.quiz-option:hover { border-color: var(--acc); }
+.quiz-option.selected { border-color: var(--acc); background: rgba(245,166,35,0.08); }
+.quiz-q-card {
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 18px; margin-bottom: 12px;
+}
+.quiz-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.quiz-opt-btn {
+  background: var(--s3); border: 1px solid var(--border);
+  border-radius: 9px; padding: 12px 14px; text-align: left;
+  cursor: pointer; font-size: 13px; font-family: inherit;
+  color: var(--text); transition: all 0.18s;
+}
+.quiz-opt-btn:hover { border-color: var(--blue); }
+.quiz-opt-btn.correct { border-color: var(--teal); background: rgba(0,201,167,0.1); color: var(--teal); }
+.quiz-opt-btn.wrong   { border-color: var(--red); background: rgba(255,107,107,0.08); color: var(--red); }
+
+/* ── NOTES / LIBRARY TAB ─────────────────────────────── */
+.note-card {
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 16px; margin-bottom: 12px;
+}
+.note-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.note-title { font-size: 15px; font-weight: 700; }
+.note-body { font-size: 13px; color: var(--muted); line-height: 1.6; white-space: pre-wrap; }
+.note-pdf-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(110,166,255,0.12); border: 1px solid rgba(110,166,255,0.3);
+  color: var(--blue); border-radius: 8px; padding: 8px 13px;
+  font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 10px;
+  text-decoration: none;
+}
+
+/* ── ADMIN PANEL ─────────────────────────────────────── */
+#tab-admin { display: none; }
+#tab-admin.on { display: block; }
+.admin-banner {
+  background: linear-gradient(135deg, rgba(245,166,35,0.15), rgba(255,107,107,0.1));
+  border: 1px solid rgba(245,166,35,0.4);
+  border-radius: var(--r); padding: 14px 16px; margin-bottom: 18px;
+  display: flex; align-items: center; gap: 12px;
+}
+
+/* ── PAYMENT / PREMIUM ───────────────────────────────── */
+.premium-card {
+  background: linear-gradient(135deg, #1a1200, #12142e);
+  border: 1px solid rgba(245,166,35,0.5);
+  border-radius: var(--r); padding: 20px; margin-bottom: 14px;
+  position: relative; overflow: hidden;
+}
+.premium-card::before {
+  content: ''; position: absolute; top: -30px; right: -30px;
+  width: 100px; height: 100px;
+  background: radial-gradient(circle, rgba(245,166,35,0.2), transparent);
+}
+.premium-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--acc); color: #000; border-radius: 6px;
+  padding: 3px 10px; font-size: 11px; font-weight: 800;
+  margin-bottom: 10px;
+}
+.premium-features { list-style: none; padding: 0; margin: 12px 0; }
+.premium-features li { padding: 5px 0; font-size: 13px; color: var(--muted); }
+.premium-features li::before { content: '✓ '; color: var(--teal); font-weight: 700; }
+.price-tag { font-size: 28px; font-weight: 800; color: var(--acc); }
+.price-sub { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════ AUTH SCREEN ──── -->
+<div id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">Study<span class="fg">Planner</span> FG</div>
+    <div class="auth-sub">Your personal exam preparation companion</div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab-btn active" onclick="switchAuthTab('login',this)">Login</button>
+      <button class="auth-tab-btn" onclick="switchAuthTab('signup',this)">Create Account</button>
+    </div>
+
+    <div class="auth-err" id="authErr"></div>
+    <div class="auth-msg" id="authMsg"></div>
+
+    <!-- Login Form -->
+    <div id="loginForm">
+      <div class="form-g">
+        <label>Email Address</label>
+        <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="form-g">
+        <label>Password</label>
+        <input type="password" id="loginPwd" placeholder="Your password" autocomplete="current-password">
+      </div>
+      <button class="btn btn-acc btn-full" onclick="doLogin()" style="margin-top:8px">
+        🔐 Login
+      </button>
+    </div>
+
+    <!-- Signup Form -->
+    <div id="signupForm" style="display:none">
+      <div class="form-g">
+        <label>Full Name</label>
+        <input type="text" id="signupName" placeholder="Your name">
+      </div>
+      <div class="form-g">
+        <label>Email Address</label>
+        <input type="email" id="signupEmail" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="form-g">
+        <label>Password (min. 6 chars)</label>
+        <input type="password" id="signupPwd" placeholder="Create a password" autocomplete="new-password">
+      </div>
+      <button class="btn btn-acc btn-full" onclick="doSignup()" style="margin-top:8px">
+        🚀 Create Account
+      </button>
+    </div>
+
+    <p style="text-align:center;font-size:11px;color:var(--dim);margin-top:16px">
+      Powered by Supabase · Your data is synced across devices
+    </p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ HEADER ────── -->
+<header class="header" id="appHeader">
+  <div class="logo">Study<span class="fg">Planner</span> FG</div>
+  <div class="header-right">
+    <div class="clock" id="clockEl"></div>
+    <div class="user-badge" onclick="openUserMenu()" id="userBadge" style="display:none">
+      <div class="user-avatar" id="userAvatar">?</div>
+      <span id="userInitialText" style="font-size:11px;color:var(--muted)"></span>
+    </div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════ TAB: HOME ─── -->
+<div id="tab-home" class="tab on">
+  <div class="page-title" id="greetEl">Hello! 👋</div>
+  <div class="page-sub"   id="dateEl">Loading date...</div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-num" id="s-topics">0</div>
+      <div class="stat-lbl">Topics Tracked</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="s-due">0</div>
+      <div class="stat-lbl">Due Today</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="s-pdfs">0</div>
+      <div class="stat-lbl">PDFs Saved</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="s-sheets">0</div>
+      <div class="stat-lbl">Rev. Sheets</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-label">
+      Today's Timetable
+      <button class="btn btn-ghost btn-sm" onclick="openSchedModal()">⚙ Edit</button>
+    </div>
+    <div class="timeline" id="timelineEl">
+      <div class="loading"><div class="spin"></div>Building schedule...</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-label">Due for Revision 🔥</div>
+    <div id="dueTodayEl">
+      <div class="empty"><div class="ei">✅</div><p>Nothing due — you're all caught up!</p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════ TAB: PDF ───── -->
+<div id="tab-pdf" class="tab">
+  <div class="page-title">PDF Vault 📄</div>
+  <div class="page-sub">Upload lecture worksheets — extract questions automatically</div>
+
+  <div class="dropzone" id="dropzone" onclick="alert('Will unlock in a future update')">
+    <div class="dz-icon">🔒</div>
+    <p><strong>PDF Vault is Locked</strong></p>
+    <p style="margin-top:5px;font-size:12px">Automatic question extraction will unlock in a future update</p>
+  </div>
+  <input type="file" id="fInput" accept=".pdf" style="display:none" onchange="handleFile(event)">
+
+  <div id="upload-block">
+    <div id="upload-msg">Reading PDF...</div>
+    <div class="prog-wrap"><div class="prog-fill" id="uploadProg" style="width:0%"></div></div>
+  </div>
+
+  <div class="filter-bar" id="pdfFilterBar" style="margin-top:14px">
+    <button class="f-btn on" onclick="setPdfFilter('all',this)">All</button>
+  </div>
+
+  <div id="pdfListEl">
+    <div class="empty"><div class="ei">📂</div><p>No PDFs yet. Upload your first lecture PDF!</p></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════ TAB: TRACKER ─── -->
+<div id="tab-tracker" class="tab">
+  <div class="page-title">Smart Tracker 🔄</div>
+  <div class="page-sub">Spaced repetition — rate your recall after each review</div>
+
+  <div class="card">
+    <div class="section-label">Add Topic</div>
+    <div class="form-g">
+      <label>Topic Name *</label>
+      <input id="t-name" type="text" placeholder="e.g. Newton's Laws of Motion">
+    </div>
+    <div class="form-row">
+      <div class="form-g">
+        <label>Subject</label>
+        <input id="t-subj" type="text" placeholder="e.g. Physics">
+      </div>
+      <div class="form-g">
+        <label>Date Learned</label>
+        <input id="t-date" type="date">
+      </div>
+    </div>
+    <button class="btn btn-acc btn-full" onclick="addTopic()">➕ Add to Tracker</button>
+  </div>
+
+  <div class="filter-bar" id="trackerFilterBar">
+    <button class="f-btn on"  onclick="setTopicFilter('all',this)">All</button>
+    <button class="f-btn"     onclick="setTopicFilter('due',this)">🔴 Overdue</button>
+    <button class="f-btn"     onclick="setTopicFilter('today',this)">🟡 Today</button>
+    <button class="f-btn"     onclick="setTopicFilter('ok',this)">🟢 Upcoming</button>
+  </div>
+
+  <div id="topicsEl">
+    <div class="empty"><div class="ei">📝</div><p>No topics yet. Add your first one above!</p></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════ TAB: REVISION SHEET  -->
+<div id="tab-rev" class="tab">
+  <div class="page-title">Revision Sheet 📅</div>
+  <div class="page-sub">Enter any topic — get a complete 2-year schedule instantly</div>
+
+  <div class="card">
+    <div class="section-label">Generate New Schedule</div>
+    <div class="form-g">
+      <label>Topic Name *</label>
+      <input id="r-topic" type="text" placeholder="e.g. Chapter 3: Laws of Thermodynamics">
+    </div>
+    <div class="form-row">
+      <div class="form-g">
+        <label>Subject</label>
+        <input id="r-subj" type="text" placeholder="e.g. Chemistry">
+      </div>
+      <div class="form-g">
+        <label>Date Learned</label>
+        <input id="r-date" type="date">
+      </div>
+    </div>
+    <button class="btn btn-acc btn-full" onclick="makeRevSheet()">📅 Generate Full Schedule</button>
+  </div>
+
+  <div class="section-label" style="padding:0 2px">
+    Saved Schedules
+    <span class="badge badge-acc" id="sheetCount">0</span>
+  </div>
+
+  <div id="sheetsEl">
+    <div class="empty"><div class="ei">📆</div><p>No schedules yet. Generate one above!</p></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════ TAB: QUIZ ──────  -->
+<div id="tab-quiz" class="tab">
+  <div class="page-title">PYQ Quiz Mode 🎯</div>
+  <div class="page-sub">Practice chapter-wise previous year questions</div>
+
+  <div class="card">
+    <div class="section-label">Select Topic</div>
+    <div class="form-g">
+      <label>Exam</label>
+      <select id="q-exam" onchange="if(this.value && this.value !== 'SSC'){ alert('Will unlock in a future update'); this.value=''; document.getElementById('q-subj').disabled=true; document.getElementById('q-chap').disabled=true; return; } loadSubjects();">
+        <option value="">-- Choose Exam --</option>
+        <option value="SSC">SSC CGL</option>
+        <option value="JEE">🔒 JEE (Mains + Advanced)</option>
+        <option value="NEET">🔒 NEET</option>
+        <option value="UPSC">🔒 UPSC</option>
+        <option value="GATE">🔒 GATE</option>
+        <option value="Other">🔒 Other</option>
+      </select>
+    </div>
+    <div class="form-g">
+      <label>Subject</label>
+      <select id="q-subj" onchange="loadChapters()" disabled>
+        <option value="">-- Select Exam first --</option>
+      </select>
+    </div>
+    <div class="form-g">
+      <label>Chapter</label>
+      <select id="q-chap" disabled>
+        <option value="">-- Select Subject first --</option>
+      </select>
+    </div>
+    <button class="btn btn-acc btn-full" onclick="startQuiz()">▶ Start Quiz</button>
+  </div>
+
+  <div id="quizEmpty" class="empty">
+    <div class="ei">🎯</div>
+    <p>Select an exam, subject &amp; chapter, then tap Start Quiz!</p>
+  </div>
+
+  <div id="quizArea" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <span style="font-size:12px;color:var(--muted)" id="quizProgress">Question 1 of 1</span>
+      <span class="badge badge-acc" id="quizScore">Score: 0</span>
+    </div>
+    <div id="quizQCard" class="quiz-q-card"></div>
+    <div id="quizResult" style="display:none;margin-top:14px;padding:12px 14px;background:var(--s3);border-radius:var(--r-sm)"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════ TAB: NOTES ─────  -->
+<div id="tab-notes" class="tab">
+  <div class="page-title">Global Notes 📚</div>
+  <div class="page-sub">Notes & PDFs uploaded by your instructor</div>
+
+  <div class="filter-bar" id="notesFilterBar">
+    <button class="f-btn on" onclick="setNotesFilter('all',this)">All</button>
+  </div>
+
+  <div id="notesListEl">
+    <div class="loading"><div class="spin"></div> Loading notes...</div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════ TAB: PREMIUM ───  -->
+<div id="tab-premium" class="tab">
+  <div class="page-title">Premium Plans 🌟</div>
+  <div class="page-sub">Unlock full access to all features</div>
+
+  <div id="premiumStatus" style="margin-bottom:16px"></div>
+
+  <div class="premium-card">
+    <div class="premium-badge">⭐ PRO</div>
+    <div class="price-tag">₹unknown<span style="font-size:16px;color:var(--muted)">/month</span></div>
+    <div class="price-sub" style="margin-bottom:4px">or ₹unknown/year (save 37%)</div>
+    <ul class="premium-features">
+      <li>Unlimited quiz questions from all exams</li>
+      <li>Cloud sync across all your devices</li>
+      <li>Access to Global Notes & PDFs library</li>
+      <li>Priority support from instructor</li>
+      <li>Advanced analytics & progress reports</li>
+    </ul>
+    <button class="btn btn-acc btn-full" onclick="alert('Will unlock in a future update')" style="margin-top:6px; background: var(--dim); color: var(--muted); cursor: not-allowed;">
+      🔒 Pay ₹unknown/month via Razorpay
+    </button>
+    <button class="btn btn-ghost btn-full" onclick="alert('Will unlock in a future update')" style="margin-top:8px; cursor: not-allowed;">
+      🔒 Pay ₹unknown/year (Best Value)
+    </button>
+  </div>
+
+  <div class="card" style="margin-top:8px">
+    <div class="section-label">Payment Info</div>
+    <p style="font-size:12px;color:var(--muted);line-height:1.7">
+      Payments are processed securely via Razorpay. After payment, your account will be upgraded automatically.
+      For UPI / bank transfers, contact your instructor directly with your User ID.
+    </p>
+    <div style="margin-top:12px;padding:12px;background:var(--s3);border-radius:8px">
+      <div style="font-size:11px;color:var(--muted)">Your User ID</div>
+      <div style="font-size:13px;font-weight:700;margin-top:4px;word-break:break-all" id="userIdDisplay">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════ TAB: ADMIN ─────  -->
+<div id="tab-admin" class="tab">
+  <div class="admin-banner">
+    <span style="font-size:28px">🛡️</span>
+    <div>
+      <div style="font-weight:800;font-size:15px">Admin Panel</div>
+      <div style="font-size:12px;color:var(--muted)">Only visible to you · Manage content for all students</div>
+    </div>
+  </div>
+
+  <!-- Upload Notes -->
+  <div class="card">
+    <div class="section-label">Upload to Global Notes</div>
+    <div class="form-g">
+      <label>Title *</label>
+      <input id="adm-title" type="text" placeholder="e.g. Chapter 5 — Thermodynamics Notes">
+    </div>
+    <div class="form-row">
+      <div class="form-g">
+        <label>Subject</label>
+        <input id="adm-subj" type="text" placeholder="e.g. Chemistry">
+      </div>
+      <div class="form-g">
+        <label>Exam Tag</label>
+        <select id="adm-exam">
+          <option value="JEE">JEE</option>
+          <option value="NEET">NEET</option>
+          <option value="UPSC">UPSC</option>
+          <option value="GATE">GATE</option>
+          <option value="General">General</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-g">
+      <label>Notes Content (Text)</label>
+      <textarea id="adm-body" rows="5" placeholder="Type or paste notes here..."></textarea>
+    </div>
+    <div class="form-g">
+      <label>PDF File (optional)</label>
+      <input type="file" id="adm-pdf" accept=".pdf">
+    </div>
+    <button class="btn btn-acc btn-full" onclick="adminUploadNote()">📤 Publish Note</button>
+    <div id="adm-upload-progress" style="margin-top:10px;display:none">
+      <div id="adm-upload-msg" style="font-size:12px;color:var(--muted);margin-bottom:6px">Uploading...</div>
+      <div class="prog-wrap"><div class="prog-fill" id="adm-prog" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- Quiz Upload -->
+  <div class="card">
+    <div class="section-label">Add Quiz Questions (JSON)</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.6">
+      Paste a JSON array of questions. Format: <code style="background:var(--s3);padding:2px 6px;border-radius:4px;font-size:11px">[{"exam":"JEE","subject":"Physics","chapter":"Laws of Motion","q":"Question?","opts":["A","B","C","D"],"ans":0}]</code>
+    </p>
+    <div class="form-g">
+      <label>JSON Data</label>
+      <textarea id="adm-quiz-json" rows="6" placeholder="Paste question JSON here..."></textarea>
+    </div>
+    <button class="btn btn-acc btn-full" onclick="adminUploadQuiz()">➕ Upload Questions</button>
+  </div>
+
+  <!-- Manage Users -->
+  <div class="card">
+    <div class="section-label">Manage Users</div>
+    <div class="form-g">
+      <label>User ID (to grant/revoke premium)</label>
+      <input id="adm-uid" type="text" placeholder="Paste user UUID here">
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-acc" onclick="adminSetPremium(true)">✅ Grant Premium</button>
+      <button class="btn btn-danger" onclick="adminSetPremium(false)">❌ Revoke Premium</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════ BOTTOM NAV ─────  -->
+<nav class="nav">
+  <button class="nav-btn active" onclick="goTab('home',this)">
+    <span class="ico">🏠</span><span>Home</span>
+  </button>
+  <button class="nav-btn" onclick="goTab('pdf',this)">
+    <span class="ico">📄</span><span>PDFs</span>
+  </button>
+  <button class="nav-btn" onclick="goTab('tracker',this)">
+    <span class="ico">🔄</span><span>Tracker</span>
+  </button>
+  <button class="nav-btn" onclick="goTab('rev',this)">
+    <span class="ico">📅</span><span>Schedule</span>
+  </button>
+  <button class="nav-btn" onclick="goTab('quiz',this)">
+    <span class="ico">🎯</span><span>PYQ Quiz</span>
+  </button>
+  <button class="nav-btn" onclick="goTab('notes',this)">
+    <span class="ico">📚</span><span>Notes</span>
+  </button>
+  <button class="nav-btn" onclick="goTab('premium',this)">
+    <span class="ico">🌟</span><span>Premium</span>
+  </button>
+</nav>
+
+<!-- ═══════════════════════════════ PRACTICE MODAL ──────  -->
+<div class="overlay" id="practiceModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="practiceTitle">Practice Mode 🎯</div>
+      <button class="modal-close" onclick="closePractice()">✕</button>
+    </div>
+    <div id="practiceBody"></div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-acc" style="flex:1" onclick="nextQ()">Next Question →</button>
+      <button class="btn btn-ghost" onclick="closePractice()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ SCHEDULE MODAL ──────  -->
+<div class="overlay" id="schedModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">⚙ Weekly Timetable Editor</div>
+      <button class="modal-close" onclick="closeSchedModal()">✕</button>
+    </div>
+    <div id="schedBody"></div>
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn btn-acc" style="flex:1" onclick="saveSchedule()">💾 Save Schedule</button>
+      <button class="btn btn-ghost" onclick="closeSchedModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ USER MENU MODAL ─────  -->
+<div class="overlay" id="userMenuModal">
+  <div class="modal" style="max-width:340px">
+    <div class="modal-head">
+      <div class="modal-title">👤 Account</div>
+      <button class="modal-close" onclick="closeUserMenu()">✕</button>
+    </div>
+    <div id="userMenuBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toastEl"></div>
+
+<!-- ═══════════════════════════════════════ JAVASCRIPT ─── -->
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+/* ═══════════════════════════════════════ SUPABASE SETUP ══ */
+// ⚠️  REPLACE THESE with your actual Supabase project URL and anon key
+const SUPABASE_URL  = 'https://dwwthqazqlnvewdlmrba.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3d3RocWF6cWxudmV3ZGxtcmJhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyNjkwODYsImV4cCI6MjA5Njg0NTA4Nn0.NYrI1Nqplge8z0KHA45kSbyOCNuv9OEmrmiKva18LII';
+const ADMIN_UID     = 'YOUR_ADMIN_USER_UUID_HERE'; // Replace after first login
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+let CURRENT_USER = null;
+let IS_ADMIN     = false;
+let IS_PREMIUM   = false;
+
+/* ═══════════════════════════════════════ AUTH ════════════ */
+function switchAuthTab(tab, btn){
+  document.querySelectorAll('.auth-tab-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('loginForm').style.display  = tab==='login'  ? '' : 'none';
+  document.getElementById('signupForm').style.display = tab==='signup' ? '' : 'none';
+  clearAuthMsg();
+}
+
+function clearAuthMsg(){
+  document.getElementById('authErr').classList.remove('show');
+  document.getElementById('authMsg').classList.remove('show');
+}
+
+function showAuthErr(msg){ const e=document.getElementById('authErr'); e.textContent=msg; e.classList.add('show'); }
+function showAuthMsg(msg){ const e=document.getElementById('authMsg'); e.textContent=msg; e.classList.add('show'); }
+
+async function doLogin(){
+  const email = document.getElementById('loginEmail').value.trim();
+  const pwd   = document.getElementById('loginPwd').value;
+  if(!email||!pwd){ showAuthErr('Please fill in all fields'); return; }
+  clearAuthMsg();
+  const {data, error} = await sb.auth.signInWithPassword({email, password:pwd});
+  if(error){ showAuthErr(error.message); return; }
+  onLogin(data.user);
+}
+
+async function doSignup(){
+  const name  = document.getElementById('signupName').value.trim();
+  const email = document.getElementById('signupEmail').value.trim();
+  const pwd   = document.getElementById('signupPwd').value;
+  if(!name||!email||!pwd){ showAuthErr('Please fill in all fields'); return; }
+  if(pwd.length<6){ showAuthErr('Password must be at least 6 characters'); return; }
+  clearAuthMsg();
+
+  const {data, error} = await sb.auth.signUp({
+    email, password: pwd,
+    options: { data: { full_name: name } }
+  });
+  if(error){ showAuthErr(error.message); return; }
+
+  // Create user profile row
+  if(data.user){
+    await sb.from('user_profiles').upsert({
+      id: data.user.id,
+      full_name: name,
+      email,
+      is_premium: false,
+      created_at: new Date().toISOString()
+    });
+    // Migrate localStorage data to Supabase
+    await migrateLocalData(data.user.id);
+    showAuthMsg('Account created! Check your email to confirm, then log in.');
+  } else {
+    showAuthMsg('Check your email to confirm your account.');
+  }
+}
+
+async function doLogout(){
+  await sb.auth.signOut();
+  CURRENT_USER = null;
+  IS_ADMIN = false;
+  document.getElementById('authScreen').classList.remove('hidden');
+  document.getElementById('userBadge').style.display='none';
+  // Remove admin tab
+  document.querySelectorAll('.nav-btn[data-tab="admin"]').forEach(b=>b.remove());
+  toast('Logged out');
+}
+
+async function onLogin(user){
+  CURRENT_USER = user;
+  IS_ADMIN     = user.id === ADMIN_UID;
+
+  // Load profile
+  const {data: profile} = await sb.from('user_profiles').select('*').eq('id', user.id).single();
+  IS_PREMIUM = profile?.is_premium || IS_ADMIN;
+
+  // Hide auth screen
+  document.getElementById('authScreen').classList.add('hidden');
+
+  // Show user badge
+  const nameStr  = profile?.full_name || user.email || 'User';
+  const initial  = nameStr[0].toUpperCase();
+  document.getElementById('userAvatar').textContent      = initial;
+  document.getElementById('userInitialText').textContent = nameStr.split(' ')[0];
+  document.getElementById('userBadge').style.display     = 'flex';
+  document.getElementById('userIdDisplay').textContent   = user.id;
+
+  // Show admin tab if admin
+  if(IS_ADMIN){
+    const nav = document.querySelector('.nav');
+    const adminBtn = document.createElement('button');
+    adminBtn.className = 'nav-btn';
+    adminBtn.setAttribute('data-tab','admin');
+    adminBtn.innerHTML = '<span class="ico">🛡️</span><span>Admin</span>';
+    adminBtn.onclick = function(){ goTab('admin', adminBtn); };
+    nav.appendChild(adminBtn);
+  }
+
+  // Load data from Supabase into S
+  await loadUserData(user.id);
+
+  // Init app
+  renderHome();
+  renderPDFs();
+  renderTopics();
+  renderSheets();
+  loadNotes();
+  updatePremiumUI();
+}
+
+// Check existing session on load
+(async function initAuth(){
+  const {data: {session}} = await sb.auth.getSession();
+  if(session?.user){
+    onLogin(session.user);
+  }
+})();
+
+/* ═══════════════════════════════ DATA SYNC ══════════════ */
+async function loadUserData(uid){
+  // Load user-specific data from Supabase
+  const {data} = await sb.from('user_data').select('*').eq('user_id', uid).single();
+  if(data){
+    S.topics    = data.topics    || [];
+    S.revisions = data.revisions || [];
+    S.schedule  = data.schedule  || defaultSchedule();
+    // pdfs are stored separately (metadata only, files in storage)
+    const {data:pdfData} = await sb.from('user_pdfs').select('*').eq('user_id', uid).order('created_at',{ascending:false});
+    S.pdfs = pdfData || [];
+  } else {
+    // First login — keep defaults
+    await saveUserData();
+  }
+}
+
+async function saveUserData(){
+  if(!CURRENT_USER) return;
+  await sb.from('user_data').upsert({
+    user_id: CURRENT_USER.id,
+    topics: S.topics,
+    revisions: S.revisions,
+    schedule: S.schedule,
+    updated_at: new Date().toISOString()
+  }, {onConflict:'user_id'});
+}
+
+async function migrateLocalData(uid){
+  // One-time migration of localStorage → Supabase
+  try {
+    const oldTopics    = JSON.parse(localStorage.getItem('sfg_topics')    || '[]');
+    const oldRevisions = JSON.parse(localStorage.getItem('sfg_revisions') || '[]');
+    const oldSchedule  = JSON.parse(localStorage.getItem('sfg_schedule')  || 'null');
+    if(oldTopics.length||oldRevisions.length){
+      await sb.from('user_data').upsert({
+        user_id: uid,
+        topics: oldTopics,
+        revisions: oldRevisions,
+        schedule: oldSchedule || defaultSchedule(),
+        updated_at: new Date().toISOString()
+      },{onConflict:'user_id'});
+    }
+  } catch(e){ console.log('Migration skipped:', e); }
+}
+
+/* Persist wrapper — saves to Supabase (debounced) */
+let persistTimer;
+function persist(k){
+  // Fallback local persist
+  localStorage.setItem('sfg_'+k, JSON.stringify(S[k]));
+  // Debounced cloud save
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(saveUserData, 1500);
+}
+
+/* ═══════════════════════════════════════ STATE ═══════════ */
+const S = {
+  pdfs:        JSON.parse(localStorage.getItem('sfg_pdfs')      || '[]'),
+  topics:      JSON.parse(localStorage.getItem('sfg_topics')    || '[]'),
+  revisions:   JSON.parse(localStorage.getItem('sfg_revisions') || '[]'),
+  schedule:    JSON.parse(localStorage.getItem('sfg_schedule')  || 'null') || defaultSchedule(),
+  pdfFilter:   'all',
+  topicFilter: 'all',
+  activePdf:   null,
+};
+
+/* ═══════════════════════════════════════ UTILS ═══════════ */
+const uid    = () => Date.now().toString(36) + Math.random().toString(36).slice(2,5);
+const dayMs  = 86400000;
+const todayD = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+const todayS = () => todayD().toISOString().split('T')[0];
+const addD   = (d,n) => { const r=new Date(d); r.setDate(r.getDate()+n); return r; };
+const fmtD   = d => new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+const fmtDS  = d => new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+const sameD  = (a,b) => { a=new Date(a);b=new Date(b); return a.getDate()===b.getDate()&&a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear(); };
+const diffD  = (a,b) => Math.round((new Date(b)-new Date(a))/dayMs);
+
+let toastTimer;
+function toast(msg, ms=2800){
+  const el=document.getElementById('toastEl');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),ms);
+}
+
+/* ═══════════════════════════════════ CLOCK & HEADER ═════ */
+function tick(){
+  const now = new Date();
+  const hdr = document.getElementById('appHeader');
+  const h   = now.getHours();
+  document.getElementById('clockEl').textContent =
+    now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  document.getElementById('dateEl').textContent =
+    now.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  document.getElementById('greetEl').textContent =
+    h < 12 ? 'Good morning! 🌅' : h < 17 ? 'Good afternoon! ☀️' : 'Good evening! 🌙';
+  hdr.className = 'header ' + (h<12?'morning':h<17?'afternoon':'evening');
+}
+setInterval(tick,1000); tick();
+
+/* ═══════════════════════════════════ TAB NAVIGATION ═════ */
+function goTab(id, btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('on');
+  btn.classList.add('active');
+  if(id==='home')    renderHome();
+  if(id==='pdf')     renderPDFs();
+  if(id==='tracker') renderTopics();
+  if(id==='rev')     renderSheets();
+  if(id==='notes')   loadNotes();
+  if(id==='premium') updatePremiumUI();
+}
+
+/* ═══════════════════════════════════ HOME / DASHBOARD ═══ */
+function renderHome(){ updateStats(); renderTimeline(); renderDueToday(); }
+
+function updateStats(){
+  const t = todayD();
+  const due = S.topics.filter(tp=>{
+    const nr=new Date(tp.nextReview); nr.setHours(0,0,0,0); return nr<=t;
+  }).length;
+  document.getElementById('s-topics').textContent = S.topics.length;
+  document.getElementById('s-due').textContent    = due;
+  document.getElementById('s-pdfs').textContent   = S.pdfs.length;
+  document.getElementById('s-sheets').textContent = S.revisions.length;
+}
+
+function timeMin(t){ const [h,m]=t.split(':').map(Number); return h*60+m; }
+
+function renderTimeline(){
+  const el  = document.getElementById('timelineEl');
+  const now = new Date();
+  const cur = now.getHours()*60+now.getMinutes();
+  const days= ['sun','mon','tue','wed','thu','fri','sat'];
+  const key = days[now.getDay()];
+  const slots = (S.schedule[key]||[]).slice().sort((a,b)=>timeMin(a.start)-timeMin(b.start));
+
+  if(!slots.length){
+    el.innerHTML='<div class="empty" style="padding:16px 0"><p>No schedule set. Click ⚙ Edit to add your timetable.</p></div>';
+    return;
+  }
+  const typeMap={class:'🏫 Class',study:'📚 Study',break:'☕ Break',other:'🔔 Other'};
+  const colorMap={class:'var(--red)',study:'var(--blue)',break:'var(--teal)',other:'var(--muted)'};
+  el.innerHTML = slots.map(sl=>{
+    const st=timeMin(sl.start), en=timeMin(sl.end);
+    const state = en<cur?'done': st<=cur&&cur<en?'current':'future';
+    return `<div class="tl-item ${state}">
+      <div class="tl-time">${sl.start} – ${sl.end}</div>
+      <div class="tl-label" style="color:${colorMap[sl.type]||'var(--text)'}">${sl.label}</div>
+      <div class="tl-type">${typeMap[sl.type]||sl.type}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderDueToday(){
+  const el = document.getElementById('dueTodayEl');
+  const t  = todayD();
+  const due = S.topics.filter(tp=>{
+    const nr=new Date(tp.nextReview); nr.setHours(0,0,0,0); return nr<=t;
+  }).sort((a,b)=>new Date(a.nextReview)-new Date(b.nextReview));
+  if(!due.length){
+    el.innerHTML='<div class="empty"><div class="ei">✅</div><p>All caught up — nothing due today!</p></div>';
+    return;
+  }
+  el.innerHTML = due.map(tp=>topicCard(tp,'home')).join('');
+}
+
+/* ═══════════════════════════════════════ PDF VAULT ══════ */
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', e=>{e.preventDefault();dz.classList.add('drag');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
+dz.addEventListener('drop',e=>{
+  e.preventDefault(); dz.classList.remove('drag');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type==='application/pdf') processPDF(f);
+  else toast('⚠️ Please drop a PDF file');
+});
+function handleFile(e){ const f=e.target.files[0]; if(f) processPDF(f); e.target.value=''; }
+
+async function processPDF(file){
+  const blk=document.getElementById('upload-block');
+  const msg=document.getElementById('upload-msg');
+  const prg=document.getElementById('uploadProg');
+  blk.classList.add('show'); prg.style.width='8%';
+  msg.textContent=`Reading "${file.name}"...`;
+  try{
+    const ab = await file.arrayBuffer();
+    prg.style.width='25%'; msg.textContent='Parsing pages...';
+    const pdf = await pdfjsLib.getDocument(new Uint8Array(ab)).promise;
+    const np  = pdf.numPages;
+    let text  = '';
+    for(let i=1;i<=np;i++){
+      const pg = await pdf.getPage(i);
+      const ct = await pg.getTextContent();
+      text += ct.items.map(x=>x.str).join(' ')+'\n';
+      prg.style.width = (25+Math.round(i/np*60))+'%';
+      msg.textContent = `Extracting page ${i}/${np}...`;
+    }
+    prg.style.width='90%'; msg.textContent='Detecting questions...';
+    const subj = prompt(`Subject for "${file.name}"?\n(e.g. Physics, Maths, Chemistry)`) || 'General';
+    const qs   = parseQs(text);
+    const entry = { id:uid(), name:file.name.replace(/\.pdf$/i,''), subject:subj, pages:np, text, questions:qs, date:new Date().toISOString(), user_id: CURRENT_USER?.id };
+    S.pdfs.push(entry); persist('pdfs');
+
+    // Save to Supabase
+    if(CURRENT_USER){
+      await sb.from('user_pdfs').insert({
+        id: entry.id, user_id: CURRENT_USER.id,
+        name: entry.name, subject: subj, pages: np,
+        questions: qs, created_at: entry.date
+      });
+    }
+
+    prg.style.width='100%'; msg.textContent=`✅ Done — ${qs.length} question(s) found.`;
+    setTimeout(()=>{ blk.classList.remove('show'); prg.style.width='0%'; },2200);
+    renderPDFs(); updateStats();
+    toast(`✅ "${entry.name}" — ${qs.length} questions found`);
+  }catch(err){
+    blk.classList.remove('show');
+    toast('❌ Error: '+err.message);
+    console.error(err);
+  }
+}
+
+function parseQs(text){
+  const lines = text.split(/[\n\r]+/).map(l=>l.trim()).filter(l=>l.length>12);
+  const qs    = [];
+  const numPat = /^(?:\d{1,3}[\.\):]|Q\.?\d+[\.:\)]?)\s+/i;
+  const kwPat  = /\b(explain|describe|what|why|how|when|define|state|list|discuss|calculate|find|solve|derive|prove|show|write|evaluate|compare|identify|name|give|mention)\b/i;
+  for(let i=0;i<lines.length;i++){
+    const ln=lines[i];
+    const isQ = numPat.test(ln) || ln.endsWith('?') || (kwPat.test(ln) && ln.length>20 && ln.length<400);
+    if(!isQ) continue;
+    const aLines=[]; let j=i+1;
+    while(j<lines.length && j<i+7){
+      if(numPat.test(lines[j])||(lines[j].endsWith('?')&&lines[j].length>20)) break;
+      aLines.push(lines[j]); j++;
+    }
+    qs.push({q:ln, a:aLines.join(' ').trim()}); i=j-1;
+  }
+  if(!qs.length){
+    (text.match(/[^.!?]{15,200}\?/g)||[]).forEach(s=>{ qs.push({q:s.trim(),a:''}); });
+  }
+  return qs.slice(0,250);
+}
+
+let pdfFilter='all';
+function setPdfFilter(s,btn){
+  pdfFilter=s;
+  document.querySelectorAll('#pdfFilterBar .f-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); renderPDFs();
+}
+function updatePdfFilters(){
+  const subjects=[...new Set(S.pdfs.map(p=>p.subject))];
+  const bar=document.getElementById('pdfFilterBar');
+  bar.innerHTML=`<button class="f-btn ${pdfFilter==='all'?'on':''}" onclick="setPdfFilter('all',this)">All</button>`
+    +subjects.map(s=>`<button class="f-btn ${pdfFilter===s?'on':''}" onclick="setPdfFilter('${escAttr(s)}',this)">${esc(s)}</button>`).join('');
+}
+function renderPDFs(){
+  updatePdfFilters();
+  const el=document.getElementById('pdfListEl');
+  const list=pdfFilter==='all'?S.pdfs:S.pdfs.filter(p=>p.subject===pdfFilter);
+  if(!list.length){
+    el.innerHTML='<div class="empty"><div class="ei">📂</div><p>'+(S.pdfs.length?'No PDFs in this subject.':'No PDFs yet. Upload your first lecture PDF!')+'</p></div>';
+    return;
+  }
+  el.innerHTML=list.map(p=>`
+    <div class="pdf-row">
+      <div class="pdf-icon">📄</div>
+      <div class="pdf-info">
+        <div class="pdf-name">${esc(p.name)}</div>
+        <div class="pdf-meta">
+          <span class="badge badge-acc">${esc(p.subject)}</span>
+          <span>${p.pages}p</span>
+          <span>${p.questions?.length||0} Qs</span>
+          <span>${fmtDS(p.date||p.created_at)}</span>
+        </div>
+      </div>
+      <div class="pdf-acts">
+        ${(p.questions?.length)?`<button class="btn btn-acc btn-sm" onclick="openPractice('${p.id}')">▶ Practice</button>`:''}
+        <button class="btn btn-ghost btn-sm" onclick="delPDF('${p.id}')">🗑</button>
+      </div>
+    </div>`).join('');
+}
+async function delPDF(id){
+  if(!confirm('Delete this PDF?')) return;
+  S.pdfs=S.pdfs.filter(p=>p.id!==id); persist('pdfs');
+  if(CURRENT_USER) await sb.from('user_pdfs').delete().eq('id',id).eq('user_id',CURRENT_USER.id);
+  renderPDFs(); updateStats(); toast('PDF deleted');
+}
+
+/* ═══════════════════════════════════ PRACTICE MODE ══════ */
+let practiceQs=[], practiceIdx=0;
+function openPractice(id){
+  const pdf=S.pdfs.find(p=>p.id===id);
+  if(!pdf||!pdf.questions?.length){toast('No questions found in this PDF');return;}
+  practiceQs=pdf.questions; practiceIdx=-1;
+  document.getElementById('practiceTitle').textContent=pdf.name+' — Practice 🎯';
+  document.getElementById('practiceModal').classList.add('open');
+  nextQ();
+}
+function nextQ(){
+  if(!practiceQs.length) return;
+  const idx=Math.floor(Math.random()*practiceQs.length);
+  practiceIdx=idx;
+  const q=practiceQs[idx];
+  document.getElementById('practiceBody').innerHTML=`
+    <div class="q-card">
+      <div class="q-label">Question ${idx+1} of ${practiceQs.length}</div>
+      <div class="q-text">${esc(q.q)}</div>
+    </div>
+    <div class="a-card">
+      <div class="a-label">📝 Answer / Context</div>
+      ${q.a
+        ?`<div class="a-text hidden" id="ans" onclick="this.classList.remove('hidden')">${esc(q.a)}<br><small style="color:var(--teal)">(Tap to reveal)</small></div>`
+        :`<div class="a-text" style="color:var(--muted)">Recall from your notes, then press Next.</div>`
+      }
+    </div>`;
+}
+function closePractice(){ document.getElementById('practiceModal').classList.remove('open'); }
+
+/* ═══════════════════════════════════ SPACED REP ═════════ */
+function addTopic(){
+  const name=document.getElementById('t-name').value.trim();
+  const subj=document.getElementById('t-subj').value.trim()||'General';
+  const dt  =document.getElementById('t-date').value||todayS();
+  if(!name){toast('⚠️ Please enter a topic name');return;}
+  const learned=new Date(dt); learned.setHours(0,0,0,0);
+  const nr=addD(learned,1);
+  S.topics.push({id:uid(),name,subject:subj,learned:dt,nextReview:nr.toISOString().split('T')[0],reviewCount:0,history:[]});
+  persist('topics');
+  document.getElementById('t-name').value='';
+  document.getElementById('t-subj').value='';
+  document.getElementById('t-date').value=todayS();
+  renderTopics(); updateStats();
+  toast(`✅ "${name}" added — 1st review: ${fmtD(nr)}`);
+}
+
+function markTopic(id,diff){
+  const tp=S.topics.find(t=>t.id===id); if(!tp) return;
+  const map={hard:1,medium:3,easy:7};
+  const nr=addD(new Date(),map[diff]);
+  tp.history.push({date:todayS(),difficulty:diff});
+  tp.nextReview=nr.toISOString().split('T')[0];
+  tp.reviewCount=(tp.reviewCount||0)+1;
+  persist('topics');
+  renderTopics(); renderHome(); updateStats();
+  const lab={hard:'🔴 Hard',medium:'🟡 Medium',easy:'🟢 Easy'};
+  toast(`${lab[diff]} — Next review: ${fmtD(nr)}`);
+}
+
+function delTopic(id){
+  if(!confirm('Remove topic?')) return;
+  S.topics=S.topics.filter(t=>t.id!==id); persist('topics');
+  renderTopics(); updateStats(); toast('Topic removed');
+}
+
+let topicFilter='all';
+function setTopicFilter(f,btn){
+  topicFilter=f;
+  document.querySelectorAll('#trackerFilterBar .f-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); renderTopics();
+}
+
+function topicCard(tp,ctx){
+  const t=todayD();
+  const nr=new Date(tp.nextReview); nr.setHours(0,0,0,0);
+  const df=diffD(t,nr);
+  let state,badge;
+  if(df<0){ state='overdue'; badge=`<span class="badge badge-red">${Math.abs(df)}d overdue</span>`; }
+  else if(df===0){ state='duetoday'; badge=`<span class="badge badge-yellow">Due today</span>`; }
+  else { state='upcoming'; badge=`<span class="badge badge-teal">In ${df}d</span>`; }
+  return `<div class="topic-row ${state}">
+    <div class="topic-head"><span class="topic-name">${esc(tp.name)}</span>${badge}</div>
+    <div class="topic-meta">${esc(tp.subject)} · Learned ${fmtDS(tp.learned)} · ${tp.reviewCount||0} reviews</div>
+    <div class="topic-acts">
+      <button class="btn btn-sm btn-hard"   onclick="markTopic('${tp.id}','hard')">🔴 Hard</button>
+      <button class="btn btn-sm btn-medium" onclick="markTopic('${tp.id}','medium')">🟡 Medium</button>
+      <button class="btn btn-sm btn-easy"   onclick="markTopic('${tp.id}','easy')">🟢 Easy</button>
+      ${ctx!=='home'?`<button class="btn btn-ghost btn-sm" onclick="delTopic('${tp.id}')">🗑</button>`:''}
+    </div>
+  </div>`;
+}
+
+function renderTopics(){
+  const el=document.getElementById('topicsEl');
+  const t=todayD();
+  let list=[...S.topics].sort((a,b)=>new Date(a.nextReview)-new Date(b.nextReview));
+  if(topicFilter==='due')   list=list.filter(tp=>{const nr=new Date(tp.nextReview);nr.setHours(0,0,0,0);return nr<t;});
+  if(topicFilter==='today') list=list.filter(tp=>{const nr=new Date(tp.nextReview);nr.setHours(0,0,0,0);return sameD(nr,t);});
+  if(topicFilter==='ok')    list=list.filter(tp=>{const nr=new Date(tp.nextReview);nr.setHours(0,0,0,0);return nr>t;});
+  if(!list.length){
+    el.innerHTML='<div class="empty"><div class="ei">📝</div><p>'+(S.topics.length?'No topics match this filter.':'No topics yet. Add your first one above!')+'</p></div>';
+    return;
+  }
+  el.innerHTML=list.map(tp=>topicCard(tp,'tracker')).join('');
+}
+
+/* ═══════════════════════════════════ REVISION SHEET ═════ */
+function calcRevDates(learnedStr){
+  const start = new Date(learnedStr); start.setHours(0,0,0,0);
+  const end   = addD(start,730);
+  const dates = [];
+  let cur = new Date(start);
+  for(const iv of [1,4,7,15,30]){ cur = addD(cur,iv); dates.push(new Date(cur)); }
+  while(true){ cur = addD(cur,45); if(cur>end) break; dates.push(new Date(cur)); }
+  return dates;
+}
+
+function dayOffset(i){ const fixed=[1,5,12,27,57]; if(i<5) return fixed[i]; return 57+(i-4)*45; }
+
+function makeRevSheet(){
+  const topic=document.getElementById('r-topic').value.trim();
+  const subj =document.getElementById('r-subj').value.trim()||'General';
+  const dt   =document.getElementById('r-date').value||todayS();
+  if(!topic){toast('⚠️ Please enter a topic name');return;}
+  const dates=calcRevDates(dt);
+  S.revisions.push({ id:uid(), topic, subject:subj, learned:dt, dates:dates.map(d=>d.toISOString().split('T')[0]), created:new Date().toISOString() });
+  persist('revisions');
+  document.getElementById('r-topic').value='';
+  document.getElementById('r-subj').value='';
+  document.getElementById('r-date').value=todayS();
+  renderSheets(); updateStats();
+  toast(`✅ ${dates.length} revisions scheduled over 2 years!`);
+}
+
+function delSheet(id){
+  if(!confirm('Delete this schedule?')) return;
+  S.revisions=S.revisions.filter(r=>r.id!==id); persist('revisions');
+  renderSheets(); updateStats(); toast('Schedule deleted');
+}
+
+function toggleSheet(id){ document.getElementById('sb-'+id)?.classList.toggle('open'); }
+
+function renderSheets(){
+  const el=document.getElementById('sheetsEl');
+  document.getElementById('sheetCount').textContent=S.revisions.length;
+  const t=todayD();
+  if(!S.revisions.length){
+    el.innerHTML='<div class="empty"><div class="ei">📆</div><p>No schedules yet. Generate one above!</p></div>';
+    return;
+  }
+  el.innerHTML=S.revisions.map(sh=>{
+    const done=sh.dates.filter(d=>new Date(d)<t).length;
+    const tot =sh.dates.length;
+    const pct =Math.round(done/tot*100);
+    const nxt =sh.dates.find(d=>new Date(d)>=t);
+    const rows=sh.dates.map((d,i)=>{
+      const dt=new Date(d);
+      const isPast=dt<t, isToday=sameD(dt,t);
+      const rc=isPast?'past':isToday?'today':'coming';
+      const dOff=dayOffset(i);
+      const revLabel=i===0?'1st (Tomorrow)':i===1?'2nd (+4 from 1st)':i===2?'3rd (+7 from 2nd)':i===3?'4th (+15 from 3rd)':i===4?'5th (+30 from 4th)':`${i+1}th (+45 days)`;
+      const status=isToday?'⭐ TODAY':isPast?'✅ Done':`In ${diffD(t,d)}d`;
+      return `<tr class="${rc}"><td>${revLabel}</td><td>${fmtD(d)}</td><td>Day&nbsp;${dOff}</td><td>${status}</td></tr>`;
+    }).join('');
+    return `<div class="sheet-item">
+      <div class="sheet-head" onclick="toggleSheet('${sh.id}')">
+        <div style="flex:1">
+          <div class="sheet-name">${esc(sh.topic)}</div>
+          <div class="sheet-info"><span class="badge badge-acc">${esc(sh.subject)}</span> &nbsp;${done}/${tot} done &nbsp;·&nbsp;${nxt?`Next: ${fmtDS(nxt)}`:'🎉 All done!'}</div>
+          <div style="margin-top:8px"><div class="prog-wrap" style="width:160px"><div class="prog-fill teal" style="width:${pct}%"></div></div></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="color:var(--muted)">▾</span>
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();delSheet('${sh.id}')">🗑</button>
+        </div>
+      </div>
+      <div class="sheet-body" id="sb-${sh.id}">
+        <p style="font-size:11px;color:var(--muted);margin-bottom:10px">Learned: ${fmtD(sh.learned)} · Total: ${tot} revisions over 2 years</p>
+        <div class="rev-table-wrap">
+          <table class="rev-table">
+            <thead><tr><th>Revision</th><th>Date</th><th>Timeline</th><th>Status</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ═══════════════════════════════════ SCHEDULE EDITOR ════ */
+function defaultSchedule(){
+  return {
+    mon:[{start:'08:00',end:'10:00',label:'Morning Classes',type:'class'},{start:'10:30',end:'13:00',label:'Morning Study Block',type:'study'},{start:'13:00',end:'14:00',label:'Lunch Break',type:'break'},{start:'15:00',end:'18:00',label:'Afternoon Study Block',type:'study'},{start:'21:00',end:'23:00',label:'Evening Revision',type:'study'}],
+    tue:[{start:'08:00',end:'10:00',label:'Morning Classes',type:'class'},{start:'10:30',end:'13:00',label:'Morning Study Block',type:'study'},{start:'13:00',end:'14:00',label:'Lunch Break',type:'break'},{start:'15:00',end:'18:00',label:'Afternoon Study Block',type:'study'},{start:'21:00',end:'23:00',label:'Evening Revision',type:'study'}],
+    wed:[{start:'09:00',end:'11:00',label:'Morning Classes',type:'class'},{start:'11:30',end:'13:30',label:'Study Session',type:'study'},{start:'13:30',end:'14:30',label:'Lunch Break',type:'break'},{start:'15:00',end:'18:00',label:'Afternoon Study Block',type:'study'},{start:'21:00',end:'23:00',label:'Evening Revision',type:'study'}],
+    thu:[{start:'08:00',end:'10:00',label:'Morning Classes',type:'class'},{start:'10:30',end:'13:00',label:'Morning Study Block',type:'study'},{start:'13:00',end:'14:00',label:'Lunch Break',type:'break'},{start:'15:00',end:'18:00',label:'Afternoon Study Block',type:'study'},{start:'21:00',end:'23:00',label:'Evening Revision',type:'study'}],
+    fri:[{start:'08:00',end:'10:00',label:'Morning Classes',type:'class'},{start:'10:30',end:'13:00',label:'Morning Study Block',type:'study'},{start:'13:00',end:'14:00',label:'Lunch Break',type:'break'},{start:'15:00',end:'17:00',label:'Weekly Practice',type:'study'}],
+    sat:[{start:'09:00',end:'13:00',label:'Morning Study',type:'study'},{start:'13:00',end:'14:00',label:'Lunch',type:'break'},{start:'15:00',end:'18:00',label:'Practice Problems',type:'study'}],
+    sun:[{start:'10:00',end:'13:00',label:'Weekly Revision',type:'study'},{start:'16:00',end:'18:00',label:'Light Study',type:'study'}],
+  };
+}
+
+// In-app full schedule editor
+function openSchedModal(){
+  const days=['mon','tue','wed','thu','fri','sat','sun'];
+  const dn={mon:'Monday',tue:'Tuesday',wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday'};
+  const now=new Date();
+  const today=days[now.getDay()===0?6:now.getDay()-1];
+
+  let html=`<p style="font-size:12px;color:var(--muted);margin-bottom:14px">Edit your weekly study plan. Add, remove, or change any time slot. Tap Save when done.</p><div class="week-editor">`;
+  days.forEach(d=>{
+    const isTd=d===today;
+    const slots=S.schedule[d]||[];
+    html+=`<div class="day-block">
+      <div class="day-header" onclick="toggleDayBlock('${d}')">
+        <div class="day-name" style="color:${isTd?'var(--acc)':'var(--text)'}">${isTd?'📍 ':''} ${dn[d]}${isTd?' (today)':''}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:11px;color:var(--muted)">${slots.length} slots</span>
+          <span style="color:var(--muted)">▾</span>
+        </div>
+      </div>
+      <div class="day-slots" id="day-slots-${d}" style="display:${isTd?'flex':'none'}">`;
+    slots.forEach((sl,i)=>{
+      html+=slotEditRow(d,i,sl);
+    });
+    html+=`<div class="add-slot-btn" onclick="addSlot('${d}')">+ Add time slot</div>
+      </div>
+    </div>`;
+  });
+  html+=`</div>`;
+  document.getElementById('schedBody').innerHTML=html;
+  document.getElementById('schedModal').classList.add('open');
+}
+
+function toggleDayBlock(d){
+  const el=document.getElementById('day-slots-'+d);
+  el.style.display = el.style.display==='none'?'flex':'none';
+}
+
+function slotEditRow(d,i,sl){
+  return `<div class="slot-edit-row" id="slot-${d}-${i}">
+    <input type="time" value="${sl.start}" oninput="updateSlot('${d}',${i},'start',this.value)">
+    <input type="time" value="${sl.end}"   oninput="updateSlot('${d}',${i},'end',this.value)">
+    <input type="text" value="${esc(sl.label)}" placeholder="Label" oninput="updateSlot('${d}',${i},'label',this.value)" style="min-width:0">
+    <select onchange="updateSlot('${d}',${i},'type',this.value)">
+      <option value="class"  ${sl.type==='class' ?'selected':''}>🏫 Class</option>
+      <option value="study"  ${sl.type==='study' ?'selected':''}>📚 Study</option>
+      <option value="break"  ${sl.type==='break' ?'selected':''}>☕ Break</option>
+      <option value="other"  ${sl.type==='other' ?'selected':''}>🔔 Other</option>
+    </select>
+    <button class="slot-del-btn" onclick="removeSlot('${d}',${i})">✕</button>
+  </div>`;
+}
+
+function updateSlot(d,i,key,val){
+  if(!S.schedule[d]||!S.schedule[d][i]) return;
+  S.schedule[d][i][key]=val;
+}
+
+function addSlot(d){
+  if(!S.schedule[d]) S.schedule[d]=[];
+  const i=S.schedule[d].length;
+  S.schedule[d].push({start:'09:00',end:'10:00',label:'New Session',type:'study'});
+  const container=document.getElementById('day-slots-'+d);
+  const addBtn=container.querySelector('.add-slot-btn');
+  const newRow=document.createElement('div');
+  newRow.innerHTML=slotEditRow(d,i,S.schedule[d][i]);
+  container.insertBefore(newRow.firstElementChild, addBtn);
+}
+
+function removeSlot(d,i){
+  if(!S.schedule[d]) return;
+  S.schedule[d].splice(i,1);
+  // Re-render just this day
+  const container=document.getElementById('day-slots-'+d);
+  const addBtn=container.querySelector('.add-slot-btn');
+  // Remove existing slot rows
+  container.querySelectorAll('.slot-edit-row').forEach(r=>r.remove());
+  S.schedule[d].forEach((sl,idx)=>{
+    const div=document.createElement('div');
+    div.innerHTML=slotEditRow(d,idx,sl);
+    container.insertBefore(div.firstElementChild, addBtn);
+  });
+}
+
+async function saveSchedule(){
+  persist('schedule');
+  await saveUserData();
+  closeSchedModal();
+  renderTimeline();
+  toast('✅ Schedule saved!');
+}
+function closeSchedModal(){ document.getElementById('schedModal').classList.remove('open'); }
+
+/* ═══════════════════════════════════════ QUIZ MODE ══════ */
+const EXAM_SUBJECTS = {
+  JEE:  ['Physics','Chemistry','Mathematics'],
+  NEET: ['Physics','Chemistry','Biology'],
+  UPSC: ['History','Geography','Polity','Economy','Science & Tech','Current Affairs'],
+  GATE: ['Engineering Mathematics','General Aptitude','Core Subject'],
+  SSC:  ['Quantitative Aptitude','English','Reasoning','General Awareness'],
+  Other:['General'],
+};
+
+let quizQs=[], quizIdx=0, quizScore=0;
+
+async function loadSubjects(){
+  const exam=document.getElementById('q-exam').value;
+  const subjEl=document.getElementById('q-subj');
+  const chapEl=document.getElementById('q-chap');
+  chapEl.innerHTML='<option>-- Select Subject first --</option>'; chapEl.disabled=true;
+  if(!exam){ subjEl.innerHTML='<option>-- Choose Exam first --</option>'; subjEl.disabled=true; return; }
+  const subs=EXAM_SUBJECTS[exam]||['General'];
+  subjEl.innerHTML='<option value="">-- Choose Subject --</option>'+subs.map(s=>`<option>${esc(s)}</option>`).join('');
+  subjEl.disabled=false;
+
+  // Also try to fetch from Supabase
+  try{
+    const {data}=await sb.from('quiz_questions').select('subject').eq('exam',exam);
+    if(data&&data.length){
+      const dbSubs=[...new Set(data.map(r=>r.subject))];
+      const allSubs=[...new Set([...subs,...dbSubs])];
+      subjEl.innerHTML='<option value="">-- Choose Subject --</option>'+allSubs.map(s=>`<option>${esc(s)}</option>`).join('');
+    }
+  }catch(e){}
+}
+
+async function loadChapters(){
+  const exam=document.getElementById('q-exam').value;
+  const subj=document.getElementById('q-subj').value;
+  const chapEl=document.getElementById('q-chap');
+  chapEl.innerHTML='<option>Loading...</option>'; chapEl.disabled=true;
+  if(!subj){ chapEl.innerHTML='<option>-- Select Subject first --</option>'; return; }
+  try{
+    const {data}=await sb.from('quiz_questions').select('chapter').eq('exam',exam).eq('subject',subj);
+    if(data&&data.length){
+      const chaps=[...new Set(data.map(r=>r.chapter).filter(Boolean))];
+      chapEl.innerHTML='<option value="all">All Chapters</option>'+chaps.map(c=>`<option>${esc(c)}</option>`).join('');
+      chapEl.disabled=false;
+    } else {
+      chapEl.innerHTML='<option value="all">All Chapters (no data yet)</option>';
+      chapEl.disabled=false;
+    }
+  }catch(e){
+    chapEl.innerHTML='<option value="all">All Chapters</option>'; chapEl.disabled=false;
+  }
+}
+
+async function startQuiz(){
+  const exam=document.getElementById('q-exam').value;
+  const subj=document.getElementById('q-subj').value;
+  const chap=document.getElementById('q-chap').value;
+  if(!exam||!subj){ toast('⚠️ Please select exam and subject'); return; }
+
+  document.getElementById('quizEmpty').style.display='none';
+  document.getElementById('quizArea').style.display='block';
+  document.getElementById('quizQCard').innerHTML='<div class="loading"><div class="spin"></div>Loading questions...</div>';
+
+  let query=sb.from('quiz_questions').select('*').eq('exam',exam).eq('subject',subj);
+  if(chap&&chap!=='all') query=query.eq('chapter',chap);
+  const {data, error}=await query.limit(30);
+
+  if(error||!data?.length){
+    document.getElementById('quizQCard').innerHTML='<div class="empty"><div class="ei">😔</div><p>No questions found for this selection. Ask your admin to upload some!</p></div>';
+    return;
+  }
+
+  // Shuffle
+  quizQs=data.sort(()=>Math.random()-0.5);
+  quizIdx=0; quizScore=0;
+  renderQuizQ();
+}
+
+function renderQuizQ(){
+  if(quizIdx>=quizQs.length){
+    endQuiz(); return;
+  }
+  const q=quizQs[quizIdx];
+  document.getElementById('quizProgress').textContent=`Question ${quizIdx+1} of ${quizQs.length}`;
+  document.getElementById('quizScore').textContent=`Score: ${quizScore}`;
+
+  let optsHTML='';
+  if(q.opts&&q.opts.length){
+    optsHTML=`<div class="quiz-opts">${q.opts.map((o,i)=>
+      `<button class="quiz-opt-btn" onclick="selectQuizOpt(this,${i},${q.ans})">${esc(o)}</button>`
+    ).join('')}</div>`;
+  }
+
+  document.getElementById('quizQCard').innerHTML=`
+    <div class="q-label">${esc(q.exam)} · ${esc(q.subject)} · ${esc(q.chapter||'General')}</div>
+    <div class="q-text" style="margin-bottom:4px">${esc(q.q)}</div>
+    ${optsHTML}
+    ${!q.opts?.length?`<button class="btn btn-acc btn-full" style="margin-top:14px" onclick="nextQuizQ()">Next →</button>`:''}
+  `;
+  document.getElementById('quizResult').style.display='none';
+}
+
+function selectQuizOpt(btn, selected, correct){
+  const btns=document.querySelectorAll('.quiz-opt-btn');
+  btns.forEach(b=>b.onclick=null);
+  btns[correct].classList.add('correct');
+  if(selected!==correct){ btn.classList.add('wrong'); }
+  else { quizScore++; }
+  document.getElementById('quizScore').textContent=`Score: ${quizScore}`;
+  document.getElementById('quizResult').style.display='block';
+  document.getElementById('quizResult').innerHTML=selected===correct
+    ?`<div style="color:var(--teal);font-weight:700">✅ Correct! +1 point</div>`
+    :`<div style="color:var(--red);font-weight:700">❌ Wrong. Correct: ${esc(quizQs[quizIdx].opts[correct])}</div>`;
+
+  // Auto-advance after 1.5s
+  setTimeout(()=>{ quizIdx++; renderQuizQ(); },1800);
+}
+
+function nextQuizQ(){ quizIdx++; renderQuizQ(); }
+
+function endQuiz(){
+  const pct=quizQs.length?Math.round(quizScore/quizQs.length*100):0;
+  document.getElementById('quizArea').style.display='none';
+  document.getElementById('quizEmpty').style.display='block';
+  document.getElementById('quizEmpty').innerHTML=`
+    <div class="empty">
+      <div class="ei">🏆</div>
+      <p style="font-size:16px;font-weight:800;color:var(--acc)">${quizScore}/${quizQs.length} — ${pct}%</p>
+      <p style="margin-top:6px">${pct>=80?'Excellent work! 🌟':pct>=50?'Good effort — keep practicing! 💪':'Keep studying — you\'ll get there! 📚'}</p>
+      <button class="btn btn-acc" onclick="document.getElementById('quizEmpty').innerHTML='<div class=\'empty\'><div class=\'ei\'>🎯</div><p>Select an exam, subject & chapter to start!</p></div>'" style="margin-top:14px">Try Again</button>
+    </div>`;
+}
+
+/* ═══════════════════════════════════ GLOBAL NOTES TAB ═══ */
+let notesFilter='all';
+function setNotesFilter(f,btn){
+  notesFilter=f;
+  document.querySelectorAll('#notesFilterBar .f-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); loadNotes();
+}
+
+async function loadNotes(){
+  const el=document.getElementById('notesListEl');
+  el.innerHTML='<div class="loading"><div class="spin"></div> Fetching notes...</div>';
+
+  try{
+    let query=sb.from('Global_Notes').select('*').order('created_at',{ascending:false});
+    if(notesFilter!=='all') query=query.eq('exam',notesFilter);
+    const {data, error}=await query;
+
+    if(error) throw error;
+    if(!data||!data.length){
+      el.innerHTML='<div class="empty"><div class="ei">📭</div><p>No notes published yet. Check back soon!</p></div>';
+      return;
+    }
+
+    // Build filter bar from data
+    const exams=[...new Set(data.map(n=>n.exam).filter(Boolean))];
+    const bar=document.getElementById('notesFilterBar');
+    bar.innerHTML=`<button class="f-btn ${notesFilter==='all'?'on':''}" onclick="setNotesFilter('all',this)">All</button>`
+      +exams.map(e=>`<button class="f-btn ${notesFilter===e?'on':''}" onclick="setNotesFilter('${escAttr(e)}',this)">${esc(e)}</button>`).join('');
+
+    el.innerHTML=data.map(note=>`
+      <div class="note-card">
+        <div class="note-card-head">
+          <div>
+            <div class="note-title">${esc(note.title||'Untitled')}</div>
+            <div style="margin-top:5px;display:flex;gap:6px;flex-wrap:wrap">
+              ${note.subject?`<span class="badge badge-acc">${esc(note.subject)}</span>`:''}
+              ${note.exam?`<span class="badge badge-blue">${esc(note.exam)}</span>`:''}
+              <span class="badge badge-muted">${fmtDS(note.created_at)}</span>
+            </div>
+          </div>
+        </div>
+        ${note.body?`<div class="note-body">${esc(note.body)}</div>`:''}
+        ${note.pdf_url?`<a class="note-pdf-link" href="${esc(note.pdf_url)}" target="_blank">📄 Download PDF</a>`:''}
+      </div>`).join('');
+  }catch(e){
+    el.innerHTML=`<div class="empty"><div class="ei">⚠️</div><p>Could not load notes. Check your Supabase connection.</p></div>`;
+    console.error(e);
+  }
+}
+
+/* ═══════════════════════════════════════ ADMIN ══════════ */
+async function adminUploadNote(){
+  if(!IS_ADMIN){ toast('⚠️ Admin only'); return; }
+  const title=document.getElementById('adm-title').value.trim();
+  const subj =document.getElementById('adm-subj').value.trim();
+  const exam =document.getElementById('adm-exam').value;
+  const body =document.getElementById('adm-body').value.trim();
+  const pdfFile=document.getElementById('adm-pdf').files[0];
+
+  if(!title){ toast('⚠️ Please enter a title'); return; }
+
+  const prog=document.getElementById('adm-upload-progress');
+  const progBar=document.getElementById('adm-prog');
+  const progMsg=document.getElementById('adm-upload-msg');
+  prog.style.display='block'; progBar.style.width='20%';
+  progMsg.textContent='Saving note...';
+
+  let pdf_url=null;
+  if(pdfFile){
+    progMsg.textContent='Uploading PDF...'; progBar.style.width='50%';
+    const fileName=`${Date.now()}_${pdfFile.name.replace(/\s+/g,'_')}`;
+    const {data:up, error:upErr}=await sb.storage.from('notes-pdfs').upload(fileName, pdfFile, {contentType:'application/pdf'});
+    if(upErr){ toast('PDF upload failed: '+upErr.message); prog.style.display='none'; return; }
+    const {data:urlData}=sb.storage.from('notes-pdfs').getPublicUrl(fileName);
+    pdf_url=urlData.publicUrl;
+  }
+
+  progBar.style.width='80%'; progMsg.textContent='Publishing...';
+  const {error}=await sb.from('Global_Notes').insert({title, subject:subj, exam, body, pdf_url, created_at:new Date().toISOString()});
+  if(error){ toast('Error: '+error.message); prog.style.display='none'; return; }
+
+  progBar.style.width='100%'; progMsg.textContent='✅ Published!';
+  setTimeout(()=>{ prog.style.display='none'; progBar.style.width='0%'; },2000);
+
+  document.getElementById('adm-title').value='';
+  document.getElementById('adm-subj').value='';
+  document.getElementById('adm-body').value='';
+  document.getElementById('adm-pdf').value='';
+  toast('✅ Note published to all students!');
+}
+
+async function adminUploadQuiz(){
+  if(!IS_ADMIN){ toast('⚠️ Admin only'); return; }
+  const raw=document.getElementById('adm-quiz-json').value.trim();
+  if(!raw){ toast('⚠️ Paste JSON first'); return; }
+  let qs;
+  try{ qs=JSON.parse(raw); } catch(e){ toast('❌ Invalid JSON: '+e.message); return; }
+  if(!Array.isArray(qs)){ toast('❌ Must be a JSON array'); return; }
+
+  const rows=qs.map(q=>({
+    exam: q.exam||'Other', subject: q.subject||'General', chapter: q.chapter||'General',
+    q: q.q||q.question, opts: q.opts||q.options||null, ans: q.ans ?? q.answer ?? 0,
+    created_at: new Date().toISOString()
+  }));
+
+  const {error}=await sb.from('quiz_questions').insert(rows);
+  if(error){ toast('❌ Error: '+error.message); return; }
+  document.getElementById('adm-quiz-json').value='';
+  toast(`✅ ${rows.length} questions uploaded!`);
+}
+
+async function adminSetPremium(grant){
+  if(!IS_ADMIN){ toast('⚠️ Admin only'); return; }
+  const uid=document.getElementById('adm-uid').value.trim();
+  if(!uid){ toast('⚠️ Enter a user ID'); return; }
+  const {error}=await sb.from('user_profiles').update({is_premium:grant}).eq('id',uid);
+  if(error){ toast('❌ Error: '+error.message); return; }
+  toast(grant?`✅ Premium granted to ${uid.slice(0,8)}...`:`✅ Premium revoked`);
+  document.getElementById('adm-uid').value='';
+}
+
+/* ═══════════════════════════════════════ PAYMENT ════════ */
+function initiatePayment(amount, plan){
+  if(!CURRENT_USER){ toast('⚠️ Please login first'); return; }
+
+  // Razorpay integration
+  // Replace 'YOUR_RAZORPAY_KEY' with your actual Razorpay key ID
+  const RAZORPAY_KEY = 'YOUR_RAZORPAY_KEY';
+
+  if(RAZORPAY_KEY==='YOUR_RAZORPAY_KEY'){
+    toast('⚠️ Razorpay key not configured. Contact admin.');
+    alert(`To complete payment of ₹${amount} for ${plan} plan:\n\nContact your instructor with your User ID:\n${CURRENT_USER.id}\n\nThey will manually activate your premium access.`);
+    return;
+  }
+
+  const options = {
+    key: RAZORPAY_KEY,
+    amount: amount * 100, // paise
+    currency: 'INR',
+    name: 'StudyPlanner FG',
+    description: `Premium ${plan} plan`,
+    handler: async function(response){
+      // Mark premium in Supabase after payment
+      await sb.from('user_profiles').update({
+        is_premium: true,
+        premium_plan: plan,
+        premium_since: new Date().toISOString(),
+        razorpay_payment_id: response.razorpay_payment_id
+      }).eq('id', CURRENT_USER.id);
+      IS_PREMIUM=true;
+      updatePremiumUI();
+      toast('🌟 Premium activated! Thank you!');
+    },
+    prefill: { email: CURRENT_USER.email },
+    theme: { color: '#f5a623' }
+  };
+
+  const rzp = new Razorpay(options);
+  rzp.open();
+}
+
+function updatePremiumUI(){
+  const el=document.getElementById('premiumStatus');
+  if(IS_PREMIUM){
+    el.innerHTML=`<div style="background:rgba(0,201,167,0.1);border:1px solid rgba(0,201,167,0.3);border-radius:var(--r);padding:14px 16px;display:flex;align-items:center;gap:12px">
+      <span style="font-size:28px">🌟</span>
+      <div><div style="font-weight:800;color:var(--teal)">Premium Active</div><div style="font-size:12px;color:var(--muted)">You have full access to all features</div></div>
+    </div>`;
+  } else {
+    el.innerHTML=`<div style="background:rgba(245,166,35,0.08);border:1px solid rgba(245,166,35,0.3);border-radius:var(--r);padding:12px 16px;font-size:13px;color:var(--muted)">
+      You are on the <strong style="color:var(--text)">Free Plan</strong>. Upgrade to unlock all features.
+    </div>`;
+  }
+}
+
+/* ═══════════════════════════════════ USER MENU ══════════ */
+function openUserMenu(){
+  const body=document.getElementById('userMenuBody');
+  const name=CURRENT_USER?.user_metadata?.full_name || CURRENT_USER?.email || 'User';
+  body.innerHTML=`
+    <div style="text-align:center;margin-bottom:20px">
+      <div style="width:56px;height:56px;border-radius:50%;background:var(--acc);color:#000;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:0 auto 10px">${name[0].toUpperCase()}</div>
+      <div style="font-weight:700;font-size:16px">${esc(name)}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">${esc(CURRENT_USER?.email||'')}</div>
+      <div style="margin-top:8px">${IS_PREMIUM?'<span class="badge badge-teal">🌟 Premium</span>':'<span class="badge badge-muted">Free Plan</span>'}</div>
+    </div>
+    <div style="background:var(--s3);border-radius:8px;padding:10px 12px;margin-bottom:12px">
+      <div style="font-size:10px;color:var(--muted);margin-bottom:3px">User ID</div>
+      <div style="font-size:11px;word-break:break-all">${CURRENT_USER?.id||''}</div>
+    </div>
+    <button class="btn btn-danger btn-full" onclick="doLogout();closeUserMenu()">🚪 Sign Out</button>`;
+  document.getElementById('userMenuModal').classList.add('open');
+}
+function closeUserMenu(){ document.getElementById('userMenuModal').classList.remove('open'); }
+
+/* ═══════════════════════════════════ XSS HELPERS ════════ */
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escAttr(s){ return esc(s).replace(/'/g,'&#39;'); }
+
+/* ═══════════════════════════════════════ INIT ════════════ */
+document.getElementById('t-date').value = todayS();
+document.getElementById('r-date').value = todayS();
+renderHome();
+</script>
+</body>
+</html>
